@@ -54,7 +54,7 @@ Vorher alle anderen Steuerungen abschalten, die dieselben Geräte bedienen, sons
 | Sensor „Strompreis“ und „Strompreis (ct/kWh)“ | Aktueller Tarifpreis in EUR/kWh (für das Energie-Dashboard) und in ct/kWh (zur Anzeige) |
 | Select „Wallbox … Modus“ | Lademodus je Wallbox |
 | Sensor „Wallbox … Status“ | Ausgesteckt, angeschlossen oder lädt; Attribute mit Modus und Zielladung |
-| Schalter „Wallbox … Zielladung“, Zeit „Wallbox … fertig um“, Select „Wallbox … Zielart“, Zahlen „Ziel-Ladestand“ und „Ziel-Energie“ | Zielladung je Wallbox |
+| Schalter „Wallbox … Zielladung“ und „Wallbox … Zielladung mit Uhrzeit“ (aus = ohne Zielzeit, lädt im Niedrigtarif bis zum Ziel), Zeit „Wallbox … fertig um“, Select „Wallbox … Zielart“, Zahlen „Ziel-Ladestand“ und „Ziel-Energie“ | Zielladung je Wallbox |
 | Schalter „Simulationsmodus“ | Nur rechnen, nichts schalten |
 
 ## Hinweise zur E3DC-Ansteuerung

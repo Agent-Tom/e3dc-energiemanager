@@ -557,6 +557,17 @@ class TestZielladung(unittest.TestCase):
         self.assertEqual(planner.next_deadline(dt(4, tag=3), time(5, 30)), dt(5, 30, 3))
         self.assertEqual(planner.next_deadline(dt(5, 30, 3), time(5, 30)), dt(5, 30, 4))
 
+    def test_ohne_zielzeit(self):
+        p = planner.ev_plan_open(10.0, True, None)
+        self.assertTrue(p.charge_now)
+        p = planner.ev_plan_open(10.0, False, dt(2, tag=3))
+        self.assertFalse(p.charge_now)
+        self.assertEqual(p.start, dt(2, tag=3))
+        self.assertEqual(p.reason, "wartet auf Niedrigtarif")
+        p = planner.ev_plan_open(0.0, True, None)
+        self.assertFalse(p.charge_now)
+        self.assertEqual(p.reason, "Ziel erreicht")
+
     def test_spaet_im_niedrigtarif(self):
         p = self.plan(dt(22), 11)
         self.assertFalse(p.charge_now)

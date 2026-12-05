@@ -560,6 +560,15 @@ def ev_plan(
     return EvPlan(False, start, top, "wartet auf günstigen Zeitraum")
 
 
+def ev_plan_open(rest_kwh: float, low: bool, next_low: datetime | None) -> EvPlan:
+    """Zielladung ohne Zielzeit: lädt in jedem Niedrigtarif-Fenster, bis das Ziel erreicht ist."""
+    if rest_kwh <= 0:
+        return EvPlan(False, None, None, "Ziel erreicht")
+    if low:
+        return EvPlan(True, None, None, "lädt im Niedrigtarif bis zum Ziel")
+    return EvPlan(False, next_low, None, "wartet auf Niedrigtarif")
+
+
 # ---------------------------------------------------------------- Strompreis-Statistik
 @dataclass(frozen=True)
 class PriceStats:

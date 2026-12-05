@@ -230,6 +230,8 @@ class EnergyCoordinator(DataUpdateCoordinator[EMState]):
             w: {
                 "ev_target": False,
                 "ev_time": time(5, 30),
+                # aus = ohne Zielzeit: im Niedrigtarif laden, bis das Ziel erreicht ist
+                "ev_timed": True,
                 "ev_soc": 100.0,
                 "ev_kwh": 20.0,
                 "ev_type": "ladestand" if self.cars[names[0]]["soc"] else "energie",
@@ -925,14 +927,19 @@ class EnergyCoordinator(DataUpdateCoordinator[EMState]):
     def _ev_plan(self, wb: str, now: datetime) -> tuple[planner.EvPlan | None, bool, dict[str, Any]]:
         """Zielladung: Plan, ob PV-Überschuss zusätzlich laden darf, Anzeige-Attribute."""
         ev = self.ev[wb]
+        timed = bool(ev["ev_timed"])
         deadline = planner.next_deadline(now, ev["ev_time"])
+        low = self.state.device_level == planner.LOW
+        nxt = planner.next_low_after(self.windows, now)
+        next_low = nxt.start if nxt else None
         power = self._ev_power_kw(wb)
         # Zähler der Wallbox: geladene Energie seit dem Anstecken
         charged = _f(self.hass, f"sensor.{wb}_energy_all", 0.0) or 0.0
         buffer = timedelta(minutes=EV_FINISH_BUFFER_MIN)
         lead = timedelta(minutes=LOW_END_LEAD_MIN)
         info: dict[str, Any] = {
-            "fertig_um": deadline.isoformat(),
+            "ohne_zeit": not timed,
+            "fertig_um": deadline.isoformat() if timed else None,
             "ladeleistung_kw": round(power, 1),
             "geladen_kwh": round(charged, 1),
         }
@@ -956,19 +963,26 @@ class EnergyCoordinator(DataUpdateCoordinator[EMState]):
             bulk = max(0.0, bulk_to - soc) / 100 * cap
             top = max(0.0, target - max(soc, bulk_to)) / 100 * cap
             eff = power * EV_EFFICIENCY
-            plan = planner.ev_plan(
-                now, deadline, bulk, top, eff, eff * EV_TOPUP_POWER_FACTOR,
-                self.windows, self.normal_price, buffer, lead,
-            )
-            surplus_ok = soc < bulk_to
+            if timed:
+                plan = planner.ev_plan(
+                    now, deadline, bulk, top, eff, eff * EV_TOPUP_POWER_FACTOR,
+                    self.windows, self.normal_price, buffer, lead,
+                )
+                surplus_ok = soc < bulk_to
+            else:
+                plan = planner.ev_plan_open(bulk + top, low, next_low)
+                surplus_ok = soc < target
             info.update(ziel=f"{target:.0f} %", ladestand=round(soc), fehlt_kwh=round(bulk + top, 1))
             if car_max and car_max < float(ev["ev_soc"]):
                 info["hinweis"] = f"Auto begrenzt auf {car_max:.0f} %"
         else:
             rest = max(0.0, float(ev["ev_kwh"]) - charged)
-            plan = planner.ev_plan(
-                now, deadline, rest, 0.0, power, power, self.windows, self.normal_price, buffer, lead
-            )
+            if timed:
+                plan = planner.ev_plan(
+                    now, deadline, rest, 0.0, power, power, self.windows, self.normal_price, buffer, lead
+                )
+            else:
+                plan = planner.ev_plan_open(rest, low, next_low)
             surplus_ok = True
             info.update(ziel=f"{float(ev['ev_kwh']):.0f} kWh", fehlt_kwh=round(rest, 1))
         info.update(

@@ -216,6 +216,9 @@
       },
       "ev_target": {
         "name": "Wallbox {wallbox} Zielladung"
+      },
+      "ev_timed": {
+        "name": "Wallbox {wallbox} Zielladung mit Uhrzeit"
       }
     },
     "number": {
