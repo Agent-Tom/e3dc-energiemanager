@@ -180,10 +180,11 @@ def hp_daily_model(temp: float, model: tuple[float, float, float, float]) -> flo
 def temp_correction(
     t_forecast: float | None, t_history: float | None, model: tuple[float, float, float, float]
 ) -> float:
+    """Verbrauch bei der Prognosetemperatur im Verhältnis zur Temperatur der Historie, begrenzt auf 0,5–2,0."""
     if t_forecast is None or t_history is None:
         return 1.0
     f = hp_daily_model(t_forecast, model) / hp_daily_model(t_history, model)
-    return max(0.7, min(1.5, f))
+    return max(0.5, min(2.0, f))
 
 
 @dataclass
@@ -348,22 +349,17 @@ def grid_charge_target(target_soc: float, pv_surplus_kwh: float, capacity_kwh: f
 def battery_demand_kw(
     discharge_kw: dict[Any, float],
     house_kw: dict[Any, float],
-    wallbox_kw: dict[Any, float],
     pv_kw: dict[Any, float],
 ) -> float | None:
     """Mittlere Entladeleistung des Akkus (kW) über alle Abschnitte.
 
     Ist der Akku gesperrt oder leer, liefert er nichts; dann zählt, was er hätte
-    liefern müssen: Hausverbrauch ohne Wallboxen minus PV. Je Abschnitt gilt der
-    größere der beiden Werte, nie negativ.
+    liefern müssen: Hausverbrauch minus PV. Je Abschnitt gilt der größere der
+    beiden Werte, nie negativ. `house_kw` ist der Hausverbrauch ohne Wallboxen.
     """
     keys = set(discharge_kw) | set(house_kw)
     vals = [
-        max(
-            0.0,
-            discharge_kw.get(ts, 0.0),
-            house_kw.get(ts, 0.0) - wallbox_kw.get(ts, 0.0) - pv_kw.get(ts, 0.0),
-        )
+        max(0.0, discharge_kw.get(ts, 0.0), house_kw.get(ts, 0.0) - pv_kw.get(ts, 0.0))
         for ts in keys
     ]
     return sum(vals) / len(vals) if vals else None

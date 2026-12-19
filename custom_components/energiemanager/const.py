@@ -67,7 +67,7 @@ DEFAULT_EV2_SOC_SENSOR = "sensor.ioniq_6_23_ladestand_ev_batterie"
 DEFAULT_EV2_MAX_SOC_SENSOR = "number.ioniq_6_23_ac_ladelimit"
 DEFAULT_EV2_PLUG_SENSOR = "binary_sensor.ioniq_6_23_ev_ladekabel"
 # Tagesverbrauch ≈ base + max(min_hp, a − b·T)
-DEFAULT_HP_MODEL = "35, 54.3, 3.2, 8"
+DEFAULT_HP_MODEL = "35, 70, 5.5, 6"
 
 LEVEL_LOW = "low"
 LEVEL_NORMAL = "normal"

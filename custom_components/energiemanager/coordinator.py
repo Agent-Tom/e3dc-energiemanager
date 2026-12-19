@@ -347,7 +347,8 @@ class EnergyCoordinator(DataUpdateCoordinator[EMState]):
         """Mittlere Entladeleistung des Akkus der letzten Stunden aus der 5-Minuten-Statistik.
 
         Abschnitte, in denen der Akku gesperrt oder leer war, zählen mit der Leistung,
-        die er hätte liefern müssen (Haus ohne Wallboxen minus PV).
+        die er hätte liefern müssen (Haus minus PV). Der Hausverbrauch des S10E
+        enthält die Wallboxen nicht.
         """
         if self._recent_load_at and now - self._recent_load_at < timedelta(minutes=RECENT_LOAD_INTERVAL_MIN):
             return
@@ -357,11 +358,10 @@ class EnergyCoordinator(DataUpdateCoordinator[EMState]):
         discharge = self.cfg.get(CONF_BATTERY_DISCHARGE_SENSOR, DEFAULT_BATTERY_DISCHARGE_SENSOR)
         house = self.cfg.get(CONF_HOUSE_POWER_SENSOR)
         pv = self.cfg.get(CONF_PV_POWER_SENSOR)
-        wallboxes = self._wallbox_power_sensors()
         if not discharge:
             return
         start = dt_util.as_utc(now - timedelta(hours=float(self.settings["low_reserve_hours"])))
-        ids = {i for i in (discharge, house, pv, *wallboxes) if i}
+        ids = {i for i in (discharge, house, pv) if i}
         try:
             stats = await get_instance(self.hass).async_add_executor_job(
                 statistics_during_period, self.hass, start, dt_util.as_utc(now), ids, "5minute", None, {"mean"}
@@ -375,24 +375,15 @@ class EnergyCoordinator(DataUpdateCoordinator[EMState]):
             div = 1000 if st and (st.attributes.get("unit_of_measurement") or "").lower() == "w" else 1
             return {r["start"]: r["mean"] / div for r in stats.get(ent, []) if r.get("mean") is not None}
 
-        wb_kw: dict[Any, float] = {}
-        for ent in wallboxes:
-            for ts, kw in means(ent).items():
-                wb_kw[ts] = wb_kw.get(ts, 0.0) + kw
-        self.state.recent_load_kw = planner.battery_demand_kw(means(discharge), means(house), wb_kw, means(pv))
+        self.state.recent_load_kw = planner.battery_demand_kw(means(discharge), means(house), means(pv))
         self._recent_load_at = now
 
-    def _wallbox_power_sensors(self) -> list[str]:
-        """Ladeleistung der Wallboxen (Netz- und Sonnenanteil, E3DC); im Hausverbrauch enthalten."""
-        return [f"sensor.{wb}_consumption_{part}" for wb in self.wallboxes for part in ("net", "sun")]
-
     def _battery_demand_now(self) -> float:
-        """Entladeleistung jetzt; gesperrt oder leer: Haus ohne Wallboxen minus PV."""
+        """Entladeleistung jetzt; gesperrt oder leer: Haus minus PV."""
         discharge = _kw(self.hass, self.cfg.get(CONF_BATTERY_DISCHARGE_SENSOR, DEFAULT_BATTERY_DISCHARGE_SENSOR))
         house = _kw(self.hass, self.cfg.get(CONF_HOUSE_POWER_SENSOR)) or 0.0
-        wb = sum(_kw(self.hass, ent) or 0.0 for ent in self._wallbox_power_sensors())
         pv = _kw(self.hass, self.cfg.get(CONF_PV_POWER_SENSOR)) or 0.0
-        return max(0.0, discharge or 0.0, house - wb - pv)
+        return max(0.0, discharge or 0.0, house - pv)
 
     async def _async_load_price_stats(self, now: datetime) -> None:
         """Ø Strompreis für Tag, Monat und Jahr aus der Statistik des Netzbezugs.

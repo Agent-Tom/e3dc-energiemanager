@@ -23,7 +23,7 @@ _spec.loader.exec_module(planner)
 
 # Fenster wie DEFAULT_TARIFF in const.py (Octopus Heat), Preise gerundet
 OCTOPUS = "02:00-06:00=low@0.18; 12:00-16:00=low@0.18; 18:00-21:00=high@0.35"
-MODELL = (35.0, 54.3, 3.2, 8.0)
+MODELL = (35.0, 70.0, 5.5, 6.0)
 KAPAZITAET = 32.6
 
 
@@ -213,17 +213,19 @@ class TestBilanz(unittest.TestCase):
 
 class TestTemperatur(unittest.TestCase):
     def test_hp_daily_model(self):
-        self.assertAlmostEqual(planner.hp_daily_model(10, MODELL), 35 + 54.3 - 32)
-        self.assertAlmostEqual(planner.hp_daily_model(0, MODELL), 35 + 54.3)
-        self.assertAlmostEqual(planner.hp_daily_model(20, MODELL), 35 + 8)  # Mindestverbrauch WP
+        self.assertAlmostEqual(planner.hp_daily_model(10, MODELL), 35 + 70 - 55)
+        self.assertAlmostEqual(planner.hp_daily_model(0, MODELL), 35 + 70)
+        self.assertAlmostEqual(planner.hp_daily_model(20, MODELL), 35 + 6)  # Mindestverbrauch WP
 
     def test_temp_correction(self):
-        self.assertAlmostEqual(planner.temp_correction(5, 10, MODELL), 73.3 / 57.3)
+        self.assertAlmostEqual(planner.temp_correction(5, 10, MODELL), 77.5 / 50)
         self.assertAlmostEqual(planner.temp_correction(10, 10, MODELL), 1.0)
 
     def test_temp_correction_begrenzt(self):
-        self.assertEqual(planner.temp_correction(0, 10, MODELL), 1.5)  # 89,3/57,3 = 1,56
-        self.assertEqual(planner.temp_correction(25, 5, MODELL), 0.7)  # 43/73,3 = 0,59
+        self.assertEqual(planner.temp_correction(-10, 10, MODELL), 2.0)  # 160/50 = 3,2
+        self.assertEqual(planner.temp_correction(25, -5, MODELL), 0.5)  # 41/132,5 = 0,31
+        # Knapp unter der Obergrenze bleibt der Faktor unverändert
+        self.assertAlmostEqual(planner.temp_correction(1, 10, MODELL), 99.5 / 50)
 
     def test_temp_correction_ohne_daten(self):
         self.assertEqual(planner.temp_correction(None, 10, MODELL), 1.0)
@@ -291,10 +293,10 @@ class TestBuildPlan(unittest.TestCase):
         p = self.plan(dt(12), temp_forecast=temp, t_history=10.0)
         self.assertEqual(p.t_forecast, 5.0)
         self.assertEqual(p.t_history, 10.0)
-        self.assertEqual(p.temp_factor, round(73.3 / 57.3, 3))
-        self.assertAlmostEqual(p.consumption_kwh, round(10 * 73.3 / 57.3, 2))
-        # 12,79 × 1,5 = 19,19 kWh -> 58,9 % + 10 = 68,9 -> 70
-        self.assertEqual(p.target_soc, 70)
+        self.assertEqual(p.temp_factor, round(77.5 / 50, 3))
+        self.assertAlmostEqual(p.consumption_kwh, round(10 * 77.5 / 50, 2))
+        # 15,5 × 1,5 = 23,25 kWh -> 71,3 % + 10 = 81,3 -> 80
+        self.assertEqual(p.target_soc, 80)
 
     def test_reason(self):
         p = self.plan(dt(12))
@@ -450,18 +452,17 @@ class TestSommer(unittest.TestCase):
         self.assertAlmostEqual(planner.soc_after(18.0, 25.0, 2.0, dt(21), dt(19)), 18.0)
 
     def test_battery_demand(self):
-        # Abschnitt 1: Akku entlädt 3 kW. 2: gesperrt, Haus 13 kW, davon Wallbox 11 kW → 2 kW.
+        # Abschnitt 1: Akku entlädt 3 kW. 2: gesperrt, Haus 2 kW (ohne Wallboxen) → 2 kW.
         # 3: gesperrt, PV deckt das Haus → 0. Mittel (3 + 2 + 0) / 3
         entladung = {1: 3.0, 2: 0.0, 3: 0.0}
-        haus = {1: 3.0, 2: 13.0, 3: 2.0}
-        wallbox = {2: 11.0}
+        haus = {1: 3.0, 2: 2.0, 3: 2.0}
         pv = {3: 5.0}
-        self.assertAlmostEqual(planner.battery_demand_kw(entladung, haus, wallbox, pv), 5 / 3)
-        # Akku speist die Wallbox mit: die Entladeleistung zählt
-        self.assertAlmostEqual(planner.battery_demand_kw({1: 8.0}, {1: 13.0}, {1: 11.0}, {}), 8.0)
+        self.assertAlmostEqual(planner.battery_demand_kw(entladung, haus, pv), 5 / 3)
+        # Akku speist die Wallbox mit: die Entladeleistung liegt über dem Hausverbrauch und zählt
+        self.assertAlmostEqual(planner.battery_demand_kw({1: 8.0}, {1: 2.0}, {}), 8.0)
         # Nur Entladeleistung bekannt
-        self.assertAlmostEqual(planner.battery_demand_kw({1: 4.0, 2: 2.0}, {}, {}, {}), 3.0)
-        self.assertIsNone(planner.battery_demand_kw({}, {}, {}, {}))
+        self.assertAlmostEqual(planner.battery_demand_kw({1: 4.0, 2: 2.0}, {}, {}), 3.0)
+        self.assertIsNone(planner.battery_demand_kw({}, {}, {}))
 
     def test_peak_charge_limit(self):
         # PV 14,2 kW bei 12 kW AC: 2,2 kW + 0,5 kW Aufschlag, auf 500 W aufgerundet
@@ -536,11 +537,11 @@ class TestWpOffset(unittest.TestCase):
         self.assertIsNone(planner.forecast_at([], dt(8), gap))
 
     def test_parse_model(self):
-        self.assertEqual(planner.parse_model("35, 54.3, 3.2, 8"), MODELL)
+        self.assertEqual(planner.parse_model("35, 70, 5.5, 6"), MODELL)
         with self.assertRaises(ValueError):
-            planner.parse_model("35, 54.3, 3.2")
+            planner.parse_model("35, 70, 5.5")
         with self.assertRaises(ValueError):
-            planner.parse_model("35, 54.3, x, 8")
+            planner.parse_model("35, 70, x, 6")
 
 
 class TestZielladung(unittest.TestCase):

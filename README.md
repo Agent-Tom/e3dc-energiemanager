@@ -65,4 +65,4 @@ Vorher alle anderen Steuerungen abschalten, die dieselben Geräte bedienen, sons
 
 ## Wärmepumpen-Modell
 
-Tagesverbrauch ≈ `base + max(min, a − b·T)`, Standard `35, 54.3, 3.2, 8`. Der Temperaturfaktor ist `Modell(T Prognose) / Modell(T Historie)`, begrenzt auf 0,7–1,5.
+Tagesverbrauch ≈ `base + max(min, a − b·T)`, Standard `35, 70, 5.5, 6`. Der Temperaturfaktor ist `Modell(T Prognose) / Modell(T Historie)`, begrenzt auf 0,5–2,0. Für die Hochrechnung zählt nur dieses Verhältnis, also wie stark der Verbrauch je Grad steigt.
