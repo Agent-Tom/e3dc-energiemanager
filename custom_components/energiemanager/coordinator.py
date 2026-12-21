@@ -128,7 +128,7 @@ class EMState:
     hp_detail: planner.HpOffset | None = None
     hp_temp_now: float | None = None
     hp_temp_24h: float | None = None
-    hp_sg_state: int = 0
+    hp_sg_state: int | None = 0    # None: SG-Ready-Steuerung aus
     wallbox_status: dict[str, str] = field(default_factory=dict)
     wallbox_state: dict[str, str | None] = field(default_factory=dict)  # ausgesteckt/angeschlossen/laedt
     wallbox_ev: dict[str, dict[str, Any]] = field(default_factory=dict)  # Zielladung zur Anzeige
@@ -281,6 +281,9 @@ class EnergyCoordinator(DataUpdateCoordinator[EMState]):
                 await self._async_release()
                 self.settings["simulation"] = True
                 self._released = False
+        if key == "hp_sg_control" and not value and self.settings["control_active"] and self.settings["hp_control"]:
+            # Beim Abschalten einmal auf Normalbetrieb, sonst bliebe eine Empfehlung oder Sperre stehen
+            await self._async_set_sg_ready(0)
         await self.async_request_refresh()
 
     async def async_set_wallbox_mode(self, wb: str, mode: str) -> None:
@@ -984,30 +987,30 @@ class EnergyCoordinator(DataUpdateCoordinator[EMState]):
         return plan, surplus_ok, info
 
     # ------------------------------------------------------------ Wärmepumpe
+    async def _async_set_sg_ready(self, sg: int) -> None:
+        """Stellt die beiden SG-Ready-Kontakte: 0 = normal (aus/aus), 1 = Sperre (an/aus), 3 = Empfehlung (aus/an)."""
+        sg1, sg2 = self.cfg.get(CONF_SG1), self.cfg.get(CONF_SG2)
+        if not (sg1 and sg2):
+            return
+        want1, want2 = {0: (False, False), 1: (True, False), 3: (False, True)}[sg]
+        for ent, want in ((sg1, want1), (sg2, want2)):
+            if self.hass.states.get(ent) is not None and self.hass.states.is_state(ent, STATE_ON) != want:
+                await self._call("switch", "turn_on" if want else "turn_off", {"entity_id": ent})
+
     async def _async_heatpump(self, now: datetime) -> None:
         s = self.state
         if not self.settings["hp_control"]:
             return
-        sg1, sg2 = self.cfg.get(CONF_SG1), self.cfg.get(CONF_SG2)
-        surplus = False
-        sens = self.cfg.get(CONF_SG_SURPLUS_SENSOR)
-        if sens and self.settings["hp_sg_on_surplus"]:
-            surplus = self.hass.states.is_state(sens, "released")
-
-        level = s.device_level
-        if level == planner.LOW or (surplus and level != planner.HIGH):
-            sg = 3
-        elif level == planner.HIGH and self.settings["hp_block_in_high"]:
-            sg = 1
+        if self.settings["hp_sg_control"]:
+            surplus = False
+            sens = self.cfg.get(CONF_SG_SURPLUS_SENSOR)
+            if sens and self.settings["hp_sg_on_surplus"]:
+                surplus = self.hass.states.is_state(sens, "released")
+            s.hp_sg_state = planner.sg_ready_state(s.device_level, surplus, bool(self.settings["hp_block_in_high"]))
+            await self._async_set_sg_ready(s.hp_sg_state)
         else:
-            sg = 0
-        s.hp_sg_state = sg
-        if sg1 and sg2:
-            # SG-Ready: 0 = normal (aus/aus), 1 = Sperre (an/aus), 3 = Empfehlung (aus/an)
-            want1, want2 = {0: (False, False), 1: (True, False), 3: (False, True)}[sg]
-            for ent, want in ((sg1, want1), (sg2, want2)):
-                if self.hass.states.get(ent) is not None and self.hass.states.is_state(ent, STATE_ON) != want:
-                    await self._call("switch", "turn_on" if want else "turn_off", {"entity_id": ent})
+            # SG-Ready-Steuerung aus: Kontakte bleiben, wie sie sind
+            s.hp_sg_state = None
 
         # Temperaturanhebung: Schwelle (gemessen), 24-h-Trend (Vorhersage), Boost im Niedrigtarif
         gap = timedelta(minutes=HP_TREND_MAX_GAP_MIN)

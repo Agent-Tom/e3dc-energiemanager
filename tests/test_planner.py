@@ -544,6 +544,26 @@ class TestWpOffset(unittest.TestCase):
             planner.parse_model("35, 70, x, 6")
 
 
+class TestSgReady(unittest.TestCase):
+    def test_niedrigtarif_empfehlung(self):
+        for ueberschuss in (False, True):
+            for sperre in (False, True):
+                with self.subTest(ueberschuss=ueberschuss, sperre=sperre):
+                    self.assertEqual(planner.sg_ready_state(planner.LOW, ueberschuss, sperre), 3)
+
+    def test_pv_ueberschuss(self):
+        self.assertEqual(planner.sg_ready_state(planner.NORMAL, True, False), 3)
+        self.assertEqual(planner.sg_ready_state(planner.NORMAL, False, False), 0)
+        # Im Hochtarif keine Empfehlung, auch nicht bei Überschuss
+        self.assertEqual(planner.sg_ready_state(planner.HIGH, True, False), 0)
+
+    def test_sperre_im_hochtarif(self):
+        self.assertEqual(planner.sg_ready_state(planner.HIGH, False, True), 1)
+        self.assertEqual(planner.sg_ready_state(planner.HIGH, True, True), 1)
+        self.assertEqual(planner.sg_ready_state(planner.HIGH, False, False), 0)
+        self.assertEqual(planner.sg_ready_state(planner.NORMAL, False, True), 0)
+
+
 class TestZielladung(unittest.TestCase):
     def setUp(self):
         self.w = planner.parse_tariff(OCTOPUS)

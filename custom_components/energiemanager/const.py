@@ -123,7 +123,8 @@ SETTINGS_SWITCHES: dict[str, bool] = {
     "pv_p10": True,              # pessimistische Solcast-Prognose verwenden
     "summer_mode": False,        # Morgens Ladesperre, wenn mittags PV über der AC-Grenze erwartet wird
     "summer_active_discharge": False,
-    "hp_control": True,
+    "hp_control": True,          # Wärmepumpe insgesamt: SG-Ready und Temperaturanhebung
+    "hp_sg_control": True,       # SG-Ready-Kontakte schalten; aus: nur noch die Temperaturanhebung
     "hp_sg_on_surplus": True,
     "hp_block_in_high": False,
 }

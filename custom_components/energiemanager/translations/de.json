@@ -208,6 +208,9 @@
       "hp_control": {
         "name": "Wärmepumpen-Steuerung"
       },
+      "hp_sg_control": {
+        "name": "SG-Ready-Steuerung"
+      },
       "hp_sg_on_surplus": {
         "name": "SG-Ready bei PV-Überschuss"
       },

@@ -407,6 +407,20 @@ def peak_charge_limit_w(pv_kw: float, ac_limit_kw: float, max_w: int, margin_w: 
         return 0
     return min(max_w, math.ceil(need / step_w) * step_w)
 
+
+def sg_ready_state(level: str, surplus: bool, block_in_high: bool) -> int:
+    """SG-Ready-Status der Wärmepumpe: 3 = Einschaltempfehlung, 1 = Sperre, 0 = Normalbetrieb.
+
+    Empfehlung im Niedrigtarif und bei PV-Überschuss außerhalb des Hochtarifs,
+    Sperre im Hochtarif nur auf Wunsch.
+    """
+    if level == LOW or (surplus and level != HIGH):
+        return 3
+    if level == HIGH and block_in_high:
+        return 1
+    return 0
+
+
 @dataclass
 class HpOffset:
     """Anhebung der Wärmepumpe in K und ihre Bestandteile."""
